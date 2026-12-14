@@ -1,0 +1,11 @@
+{
+  "name": "kd-ai-proxy",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Optional proxy that lets KD use Claude for hard-to-parse sentences. Holds the API key server-side.",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": { "start": "node index.mjs" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "@anthropic-ai/sdk": "^1.20.0" }
+}
