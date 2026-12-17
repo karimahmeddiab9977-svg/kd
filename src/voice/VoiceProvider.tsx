@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { assistant } from '../engine/assistant';
 import { getSettings, setSetting } from '../lib/settings';
 import { onDeviceStatus, stt, STT_ERRORS, type OnDeviceStatus } from './stt';
-import { loadVoices, speak, stopSpeaking } from './tts';
+import { loadVoices, pickVoice, speak, stopSpeaking } from './tts';
 import { confirmDialog } from '../ui/kit';
 
 export type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
@@ -47,8 +47,18 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       const { reply, tone } = await assistant.handle(text, { source: fromVoice ? 'voice' : 'text' });
       const s = await getSettings();
       if (s.voiceReplies && reply) {
-        setState('speaking');
-        await speak(reply, { lang: s.replyLang === 'ar' ? 'ar-EG' : 'en-US', rate: s.speechRate, voiceName: s.voiceName || undefined });
+        const lang = s.replyLang === 'ar' ? 'ar-EG' : 'en-US';
+        await loadVoices();
+        const voice = pickVoice(lang, s.voiceName || undefined);
+        // Never let a non-Arabic voice read Arabic text (it comes out as gibberish): reply in text only and say why.
+        if (s.replyLang === 'ar' && !(voice && voice.lang.toLowerCase().startsWith('ar'))) {
+          setError(s.uiLang === 'ar'
+            ? 'مفيش صوت عربي على موبايلك، فـ KD بيرد كتابة بس. عشان يتكلم: إعدادات أندرويد ← تحويل النص إلى كلام ← محرك Google ← تثبيت بيانات الصوت ← العربية.'
+            : 'No Arabic voice on this phone, so KD replies in text only. To hear it: Android Settings → Text-to-speech → Google engine → Install voice data → Arabic.');
+        } else {
+          setState('speaking');
+          await speak(reply, { lang, rate: s.speechRate, voiceName: s.voiceName || undefined });
+        }
       }
       setState('idle');
       // hands-free follow-up: when KD asked a question after a spoken command, listen again
