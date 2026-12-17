@@ -468,6 +468,12 @@ export async function execute(a: Action, st: ConvState, opts: { force?: boolean 
       const r = await buildReport(a.period);
       return { ok: true, changes, data: r, reply: R(reportSpeech(r, 'ar'), reportSpeech(r, 'en')) };
     }
+    case 'greet': {
+      if (a.kind === 'thanks') return { ok: true, changes, reply: R('العفو! أنا هنا لو احتجت حاجة.', "You're welcome! I'm here if you need anything.") };
+      const hi = a.kind === 'morning' ? R('صباح النور!', 'Good morning!') : a.kind === 'evening' ? R('مساء النور!', 'Good evening!') : R('أهلاً! الحمد لله تمام.', "Hi! I'm good.");
+      const sum = await execute({ type: 'summary_today' }, st, opts);
+      return { ok: true, changes, reply: R(`${hi.ar} ${sum.reply.ar} تحب أعملك إيه؟`, `${hi.en} ${sum.reply.en} What can I do for you?`) };
+    }
     case 'summary_today': {
       const t0 = today();
       const [tasks, sm, w, hs, logs] = await Promise.all([

@@ -140,3 +140,37 @@ describe('cloud payload privacy', () => {
     expect(Object.keys(p).sort()).toEqual(['names', 'recent', 'replyLang', 'text', 'time', 'timezone', 'today', 'weekday']);
   });
 });
+
+describe('small talk and vague answers (from real usage)', () => {
+  it('answers greetings and thanks instead of "I did not understand"', async () => {
+    expect(await say('ازيك ايه الاخبار')).toMatch(/أهلاً/);
+    expect(await say('صباح الخير')).toMatch(/صباح النور/);
+    expect(await say('شكرا')).toMatch(/العفو/);
+    expect(await db.transactions.count()).toBe(0);
+  });
+
+  it('never saves a filler as the expense name; re-asks, then accepts a real answer', async () => {
+    expect(await say('صرفت 500 جنيه النهارده')).toMatch(/على إيه/);
+    expect(await say('بقول لك ايه')).toMatch(/أكل/);
+    expect(await db.transactions.count()).toBe(0);
+    expect(await say('أكل')).toMatch(/سجلت 500 جنيه/);
+    const t = await db.transactions.toArray();
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ amount: 500, category: 'food' });
+  });
+
+  it('"مش مهم" records under other; a second non-answer records nothing', async () => {
+    await say('صرفت 200 جنيه');
+    expect(await say('مش مهم')).toMatch(/سجلت 200 جنيه/);
+    expect((await db.transactions.toArray())[0]).toMatchObject({ amount: 200, category: 'other', note: '' });
+    await say('صرفت 300 جنيه');
+    await say('يعني ايه');
+    expect(await say('انت بتقول ايه')).toMatch(/مسجلتش/);
+    expect(await db.transactions.count()).toBe(1);
+  });
+
+  it('a real new command while asked still works', async () => {
+    await say('صرفت 500 جنيه');
+    expect(await say('صرفت 100 جنيه بنزين')).toMatch(/سجلت 100 جنيه/);
+  });
+});

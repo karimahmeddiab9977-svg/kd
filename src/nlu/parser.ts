@@ -60,6 +60,9 @@ const RE_CORRECT = /^(?:لا|لأ|no|غلط|اقصد|قصدي|صحح|correction|
 const RE_TODAY_SUMMARY = /(?:يومي\s+(?:عامل\s+)?ايه|ايه\s+(?:ال)?(?:اخبار|نظام)\s+(?:ال)?نهارده|ملخص\s+(?:ال)?نهارده|how(?:'s| is) my day|today'?s summary|صباح الخير|good morning)/;
 const RE_AGENDA = /(?:عندي\s+ايه|ورايا\s+ايه|(?:ال)?اجند[ةه]|جدولي|schedule|agenda|what'?s on|عندي\s+مواعيد)/;
 const RE_EVENT = /^(?:عندي|عندنا|i have|ضيف\s+(?:ميعاد|معاد|حدث|event)|سجل\s+(?:ميعاد|معاد)|حط\s+(?:ميعاد|معاد))\s*/;
+// small talk (normalized text: أ/إ→ا, ة→ه, ى→ي)
+const RE_GREET = /^(?:(?:يا\s+)?(?:كي\s*دي|kd)[\s،,]*)?(?:ازيك(?:ي|م)?|عامل(?:ه|ين)?\s+ايه|اخبارك(?:\s+ايه)?|ايه\s+(?:ال)?اخبار(?:ك)?|ايه\s+الدنيا|كيف\s+حالك|اهلا|اهلين|يا\s+هلا|هاي|هلو|سلام(?:\s+عليكم)?|السلام\s+عليكم|صباح\s+(?:الخير|النور|الفل)|مساء\s+(?:الخير|النور|الفل)|hi|hello|hey|good\s+(?:morning|evening)|how\s+are\s+you|what'?s\s+up)(?:\s|$|[؟?!،,.])/;
+const RE_THANKS = /^(?:شكرا|متشكر(?:ين|ه)?|ميرسي|تسلم(?:ي)?|الف\s+شكر|ربنا\s+يخليك|thanks|thank\s+you|thx)(?:\s|$|[!،,.])/;
 const RE_HELP = /^(?:help|مساعد[ةه]|اعمل ايه|تقدر تعمل ايه|بتعمل ايه|what can you do)/;
 const RE_WORKOUT_QUERY = /(?:اتمرنت|روحت\s+الجيم|لعبت)\s+(?:كام\s+(?:مر[ةه]|يوم)|قد\s+ايه)|how many (?:workouts|times did i (?:train|work out))/;
 const RE_EX_QUERY = /(?:اخر\s+مر[ةه]\s+(?:لعبت|شلت|عملت|اتمرنت|دربت)|(?:اعلي|اقصي|احسن|بيست)\s+(?:وزن|رقم)|(?:ريكورد|pr|record|personal best)|last time i (?:did|trained)|شايل\s+كام)/;
@@ -199,6 +202,12 @@ function parseOne(input: string, ctx: ParseContext, now: Date, today: string, pr
   const d = p.display;
   const q = RE_QUESTION.test(n);
   const money = findMoney(n);
+
+  // ---------- small talk: greetings / thanks (short utterances only, so commands always win) ----------
+  if (!money.length && n.split(' ').length <= 6) {
+    if (RE_THANKS.test(n)) return act({ type: 'greet', kind: 'thanks' });
+    if (RE_GREET.test(n)) return act({ type: 'greet', kind: /صباح|morning/.test(n) ? 'morning' : /مساء|evening/.test(n) ? 'evening' : 'hello' });
+  }
 
   // ---------- gym ----------
   if (RE_WORKOUT_END.test(n)) return act({ type: 'finish_workout' });

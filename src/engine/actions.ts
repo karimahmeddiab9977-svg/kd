@@ -34,7 +34,8 @@ export type Action =
   | { type: 'undo_last' }
   | { type: 'correct_last'; amount?: number; category?: string; date?: string }
   | { type: 'summary_today' }
-  | { type: 'help' };
+  | { type: 'help' }
+  | { type: 'greet'; kind: 'hello' | 'morning' | 'evening' | 'thanks' };
 
 export type ActionType = Action['type'];
 
@@ -45,6 +46,7 @@ export interface Clarification {
   // partial action waiting for the missing field
   partial: Partial<Action> & { type: ActionType };
   field: 'amount' | 'note' | 'date' | 'exercise' | 'reps' | 'title' | 'which';
+  reasked?: boolean; // asked a second time after a non-answer
 }
 
 export type ParseResult =
@@ -91,6 +93,7 @@ export function validateAction(a: Record<string, unknown>): Action | null {
     case 'report': return c.period === 'week' || c.period === 'month' ? c as Action : null;
     case 'correct_last': return isNum(c.amount) || isStr(c.category) || isDate(c.date) ? c as Action : null;
     case 'query_budget': case 'query_balance': case 'start_workout': case 'finish_workout': case 'query_habits':
+    case 'greet': return ['hello', 'morning', 'evening', 'thanks'].includes(c.kind) ? c as Action : { type: 'greet', kind: 'hello' };
     case 'query_goal': case 'undo_last': case 'summary_today': case 'help':
       return c as Action;
     default: return null;

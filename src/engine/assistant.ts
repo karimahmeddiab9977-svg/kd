@@ -11,6 +11,11 @@ import { buildCloudPayload, cloudInterpret } from './cloud';
 import { sayMoney } from '../lib/format';
 import type { Change } from '../db/types';
 
+// normalized forms (أ→ا, ة→ه, ى→ي)
+const RE_DONT_CARE = /^(?:مش\s+مهم|اي\s+حاجه|حاجات|حاجه|متفرقات|مش\s+فاكر|انسي|كده|misc|whatever|anything|stuff|other)[\s.!،]*$/;
+const RE_FILLER = /(?:^|\s)(?:ايه|ازاي|ليه|بقولك|بقول\s+لك|يعني|مش\s+فاهم|مفهمتش|انت|انتي|اسمع|استني|بتقول|هو\s+في\s+ايه|what|why|huh)(?:\s|$)|[؟?]/;
+function isNonAnswer(input: string): boolean { return RE_FILLER.test(prepare(input).norm); }
+
 export interface Turn { id: string; role: 'user' | 'kd'; text: string; at: number; tone?: 'ok' | 'ask' | 'error' | 'info'; via?: 'local' | 'cloud' }
 
 type Pending =
@@ -97,8 +102,19 @@ export class Assistant {
         this.pending = null;
         return this.say(L({ ar: 'تمام، لغيتها.', en: 'Okay, cancelled.' }), 'info');
       }
+      // A non-answer to "what was it for?" («بقولك ايه», «يعني ايه؟») must never become the item's name.
       const filled = this.fill(c, input, ctx);
-      if (filled && (parsed.kind === 'unknown' || parsed.kind === 'clarify' || c.field === 'amount' || c.field === 'reps' || (parsed.kind === 'actions' && parsed.actions[0].type === c.partial.type))) {
+      const vague = !filled || ('category' in filled && filled.category === 'other' && !RE_DONT_CARE.test(prepare(input).norm));
+      if (c.field === 'note' && parsed.kind !== 'actions' && vague && isNonAnswer(input)) {
+        const cp = c.partial as Record<string, unknown>; const amt = sayMoney(Number(cp.amount ?? 0), String(cp.currency ?? 'EGP')), amtEn = sayMoney(Number(cp.amount ?? 0), String(cp.currency ?? 'EGP'), 'en');
+        if (!c.reasked) {
+          this.pending = { kind: 'clarify', c: { ...c, reasked: true } };
+          return this.say(L({ ar: `قصدي: الـ${amt} دول صرفتهم على إيه؟ قول مثلاً «أكل» أو «بنزين» أو «مواصلات»، ولو مش مهم قول «حاجات».`, en: `I mean: what were the ${amtEn} for? Say e.g. "food", "fuel" or "transport" — or "misc" if it doesn't matter.` }), 'ask');
+        }
+        this.pending = null;
+        return this.say(L({ ar: `تمام، مسجلتش الـ${amt}. لما تحب قول مثلاً «صرفت 500 جنيه أكل».`, en: `Okay, I didn't record the ${amtEn}. Say e.g. "spent 500 on food" when you're ready.` }), 'info');
+      }
+      if (filled && (parsed.kind === 'unknown' || parsed.kind === 'clarify' || c.field === 'amount' || c.field === 'reps' || (parsed.kind === 'actions' && parsed.actions[0].type === c.partial.type && c.field !== 'note'))) {
         this.pending = null;
         return this.run([filled], input, L, false, 'local');
       }
@@ -160,6 +176,7 @@ export class Assistant {
         partial.reps = Number(num[1]);
         break;
       case 'note': {
+        if (RE_DONT_CARE.test(p.norm)) return { type: 'add_expense', amount: partial.amount as number, currency: partial.currency as string, category: 'other', note: '', date: (partial.date as string) ?? today(), account: partial.account as string | undefined };
         const r = parse(`صرفت ${partial.amount} ${input}`, ctx);
         if (r.kind === 'actions' && r.actions[0].type === 'add_expense') return { ...r.actions[0], amount: partial.amount as number, currency: partial.currency as string, date: (partial.date as string) ?? today(), account: partial.account as string | undefined };
         return null;
